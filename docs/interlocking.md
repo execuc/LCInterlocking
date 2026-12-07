@@ -51,3 +51,11 @@ Additional Information
   * Preview button allow to create a new document with interlocking parts without exiting tool. It's convenient to adjust connection parameters.
   * "Add same faces" works as "Add same parts", faces while share the same connection properties. 
   
+
+### VarSet-driven parts
+
+Use FreeCAD expressions to link source dimensions or placement to a VarSet, then
+add the solid parts to Interlocking or Crosspiece. After changing a VarSet
+value, recompute the document to update the existing generated parts. A VarSet
+can be included in a mixed selection when adding parts. The workbench uses the
+selected geometry and skips the VarSet itself.

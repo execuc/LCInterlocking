@@ -49,9 +49,7 @@ class MultipleJoinGroup:
         obj.Proxy = self
 
     def onChanged(self, fp, prop):
-        if prop == "need_recompute":
-            self.execute(fp)
-        elif prop == "preview":
+        if prop == "preview":
             self.preview(fp)
         elif prop == "edit":
             self.editMode(fp)
@@ -61,16 +59,20 @@ class MultipleJoinGroup:
             if not hasattr(fp, "fromParts"):
                 return
             for obj in fp.fromParts:
-                obj.ViewObject.show()
+                if obj.ViewObject is not None:
+                    obj.ViewObject.show()
             for obj in fp.generatedParts:
-                obj.ViewObject.hide()
+                if obj.ViewObject is not None:
+                    obj.ViewObject.hide()
         else:
             if not hasattr(fp, "fromParts"):
                 return
             for obj in fp.fromParts:
-                obj.ViewObject.hide()
+                if obj.ViewObject is not None:
+                    obj.ViewObject.hide()
             for obj in fp.generatedParts:
-                obj.ViewObject.show()
+                if obj.ViewObject is not None:
+                    obj.ViewObject.show()
 
     def preview(self, fp):
         if fp.preview != PREVIEW_NONE:
@@ -80,6 +82,7 @@ class MultipleJoinGroup:
             fp.preview = PREVIEW_NONE
 
             document = fp.Document
+            document.recompute()
             preview_doc_name = str(fp.Name) + "_preview_parts"
             new_doc = False
             try:
@@ -116,67 +119,64 @@ class MultipleJoinGroup:
 
 
     def execute(self, fp):
-        if fp.need_recompute:
-            fp.need_recompute = False
+        configure = fp.need_recompute
+        if not configure and (fp.edit or not fp.fromParts):
+            return
 
-            document = fp.Document
-            if len(fp.fromParts) > 0:
-                groupObj = fp.fromParts[0]
-            else:
-                groupObj = document.addObject("App::DocumentObjectGroup", str(fp.Name) + "_origin_parts")
+        document = fp.Document
+        parts = []
+        sources = []
+        for part in fp.parts.lst:
+            cp_part = copy.deepcopy(part)
+            source = document.getObject(cp_part.name)
+            cp_part.recomputeInit(source)
+            sources.append(source)
+            parts.append(cp_part)
 
-            subObjectList = groupObj.Group
-            for subObj in subObjectList:
-                groupObj.removeObject(subObj)
+        tabs = []
+        for tab in fp.faces.lst:
+            cp_tab = copy.deepcopy(tab)
+            freecad_obj = document.getObject(cp_tab.freecad_obj_name)
+            freecad_face = freecad_obj.Shape.getElement(cp_tab.face_name)
+            cp_tab.recomputeInit(freecad_obj, freecad_face)
+            tabs.append(cp_tab)
 
-            fp.fromParts = []
-            parts = []
-            freedac_origin_obj = []
-            freedac_origin_obj.append(groupObj)
-            for part in fp.parts.lst:
-                cp_part = copy.deepcopy(part)
-                freecad_obj = document.getObject(cp_part.name)
-                freedac_origin_obj.append(freecad_obj)
-                cp_part.recomputeInit(freecad_obj)
-                groupObj.addObject(freecad_obj)
-                parts.append(cp_part)
+        computed_parts = make_tabs_joins(parts, tabs)
 
-            fp.fromParts = freedac_origin_obj
+        shapes = [(part.get_new_name(), part.get_shape()) for part in computed_parts]
+        if not configure:
+            # Source links trigger recompute. Update the existing output objects in place.
+            for name, shape in shapes:
+                output = document.getObject(fp.namesMapping[name])
+                if output is not None:
+                    output.Shape = shape
+            return
 
-            tabs = []
-            for tab in fp.faces.lst:
-                cp_tab = copy.deepcopy(tab)
-                freecad_obj = document.getObject(cp_tab.freecad_obj_name)
-                freecad_face = document.getObject(cp_tab.freecad_obj_name).Shape.getElement(cp_tab.face_name)
-                cp_tab.recomputeInit(freecad_obj, freecad_face)
-                tabs.append(cp_tab)
+        group = fp.fromParts[0] if fp.fromParts else document.addObject(
+            "App::DocumentObjectGroup", str(fp.Name) + "_origin_parts"
+        )
+        group.Group = sources
+        fp.fromParts = [group] + sources
 
-            computed_parts = make_tabs_joins(parts, tabs)
+        names = {}
+        outputs = []
+        for name, shape in shapes:
+            previous_name = fp.namesMapping.get(name)
+            output = document.getObject(previous_name) if previous_name else None
+            if output is None:
+                output = document.addObject("Part::Feature", name)
+            output.Shape = shape
+            names[name] = output.Name
+            outputs.append(output)
 
-            previous_nameMapping = copy.copy(fp.namesMapping)
-            fp.namesMapping.clear()
+        for output in fp.generatedParts:
+            if output not in outputs:
+                document.removeObject(output.Name)
 
-            freecad_obj_generated = []
-            freecad_objname_tokeep = []
-            for part in computed_parts:
-                if part.get_new_name() in previous_nameMapping:
-                    freecad_obj = document.getObject(previous_nameMapping[part.get_new_name()])
-                else:
-                    freecad_obj = document.addObject("Part::Feature", part.get_new_name())
-                fp.namesMapping[part.get_new_name()] = freecad_obj.Name
-                freecad_obj.Shape = part.get_shape()
-                freecad_objname_tokeep.append(freecad_obj.Name)
-                freecad_obj_generated.append(freecad_obj)
-
-            for part in fp.generatedParts:
-                if part.Name not in freecad_objname_tokeep:
-                    document.removeObject(part.Name)
-
-            fp.generatedParts = freecad_obj_generated
-            fp.edit = False
-
-            FreeCADGui.getDocument(document.Name).ActiveView.fitAll()
-            document.recompute()
+        fp.namesMapping = names
+        fp.generatedParts = outputs
+        fp.need_recompute = False
+        fp.edit = False
 
 
 class MultipleJoinViewProvider:
@@ -253,6 +253,9 @@ class MultipleJoins(TreePanel):
         self.save_link_properties()
         if not preview:
             self.obj_join.need_recompute = True
+            self.obj_join.touch()
+            self.obj_join.Document.recompute()
+            FreeCADGui.getDocument(self.obj_join.Document.Name).ActiveView.fitAll()
         elif not fast:
             self.obj_join.preview = PREVIEW_NORMAL
         else:

@@ -170,7 +170,7 @@ class TreePanel(object):
         self.check_is_in_active_view()
         parts = selection.get_freecad_objects_list()
         last_index = None
-        if not self.check_parts(parts):
+        if not parts or not self.check_parts(parts):
             return
         for part in parts:
             try:
@@ -381,7 +381,7 @@ class TreePanel(object):
         self.other_object_list = []
         objs = self.active_document.Objects
         for obj in objs:
-            if obj.ViewObject.isVisible() and hasattr(obj.ViewObject,"Transparency"):
+            if hasattr(obj.ViewObject, "Transparency") and obj.ViewObject.isVisible():
                 self.other_object_list.append({'obj':obj, 'transparency':copy.copy(obj.ViewObject.Transparency)})
 
     def show_initial_objects(self):
@@ -399,7 +399,8 @@ class TreePanel(object):
         objects = self.active_document.Objects
         for obj in objects:
             freecad_object = obj
-            if freecad_object.ViewObject.isVisible() and freecad_object not in current_obj_list:
+            if (freecad_object.ViewObject is not None and freecad_object.ViewObject.isVisible()
+                    and freecad_object not in current_obj_list):
                 freecad_object.ViewObject.hide()
 
     def restore_transparency(self):

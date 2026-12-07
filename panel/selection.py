@@ -25,19 +25,21 @@
 import FreeCADGui
 
 
+def has_shape(obj):
+    shape = getattr(obj, "Shape", None)
+    return shape is not None and not shape.isNull()
+
+
 def get_freecad_objects_list():
-    objs_sel = []
-    for selection in FreeCADGui.Selection.getSelectionEx():
-        objs_sel.append(selection.Object)
-    return objs_sel
+    return [selected.Object for selected in FreeCADGui.Selection.getSelectionEx()
+            if has_shape(selected.Object)]
 
 
 def get_freecad_faces_objects_list():
-    face_obj_list = []
-    for selection_obj in FreeCADGui.Selection.getSelectionEx():
-        index = 0
-        for face in selection_obj.SubObjects:
-            face_obj_list.append({'freecad_object': selection_obj.Object, 'face': face,
-                                  'name': selection_obj.SubElementNames[index]})
-            index += 1
-    return face_obj_list
+    return [
+        {'freecad_object': selected.Object, 'face': face, 'name': name}
+        for selected in FreeCADGui.Selection.getSelectionEx()
+        if has_shape(selected.Object)
+        for name, face in zip(selected.SubElementNames, selected.SubObjects)
+        if face.ShapeType == "Face"
+    ]
