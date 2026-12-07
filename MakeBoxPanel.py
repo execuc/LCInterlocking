@@ -93,7 +93,29 @@ class ViewProviderGroupBox: # self PythonFeatureViewProvider
         action.triggered.connect(self.setEdit)
 
     def onChanged(self, vp, prop):
-        pass
+        if prop != "Visibility" or not hasattr(self, "Object"):
+            return
+
+        panels = self.Object.parts
+        if not panels or self.Object.Document.Restoring:
+            return
+
+        if not vp.Visibility:
+            if "HiddenPanels" not in vp.PropertiesList:
+                vp.addProperty("App::PropertyStringList", "HiddenPanels")
+                vp.setEditorMode("HiddenPanels", 2)
+            vp.HiddenPanels = [panel.Name for panel in panels if not panel.ViewObject.Visibility]
+            for panel in panels:
+                panel.ViewObject.hide()
+        else:
+            hidden = getattr(vp, "HiddenPanels", [])
+            for panel in panels:
+                panel.ViewObject.Visibility = panel.Name not in hidden
+
+    def updateData(self, obj, prop):
+        if prop == "parts" and not self.ViewObject.Visibility:
+            for panel in obj.parts:
+                panel.ViewObject.hide()
 
     def __getstate__(self):
         ''' When saving the document this object gets stored using Python's cPickle module.
