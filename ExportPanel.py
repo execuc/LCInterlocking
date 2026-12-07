@@ -29,19 +29,10 @@ import os
 import math
 import Draft
 from lasercut.helper import biggest_area_faces
+from panel.selection import get_freecad_objects_list
 
 __dir__ = os.path.dirname(__file__)
 iconPath = os.path.join(__dir__, 'icons')
-
-
-def get_freecad_object():
-    if len(FreeCADGui.Selection.getSelectionEx()) < 1:
-            raise ValueError("No selection")
-
-    obj_list = []
-    for selection in FreeCADGui.Selection.getSelectionEx():
-        obj_list.append(selection.Object)
-    return obj_list
 
 
 def transform_shape(part_feature, new_part_feature, freecad_document):
@@ -69,10 +60,12 @@ class ExportCommand:
                 'ToolTip': "Export"}
 
     def IsActive(self):
-        return len(FreeCADGui.Selection.getSelection()) > 0
+        return bool(get_freecad_objects_list())
 
     def Activated(self):
-        parts_list = get_freecad_object()
+        parts_list = get_freecad_objects_list()
+        if not parts_list:
+            return
         new_doc = FreeCAD.newDocument("export_shape")
         self.export_list(parts_list, new_doc)
         FreeCADGui.getDocument(new_doc.Name).ActiveView.fitAll()

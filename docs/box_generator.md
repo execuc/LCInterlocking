@@ -28,3 +28,12 @@ User can re-edit box parameters double-clicking on "Box" group.
 Then later, user can create tabs/slots with interlocking tools.
 
 
+
+### VarSet dimensions
+
+In the **Make box** task panel, enter a FreeCAD expression such as
+`Variables.PanelLength` in the expression field next to Length. Width, Height,
+and Thickness have their own expression fields. Select **Preview** to check
+the result and **OK** to keep the expression. Changing the VarSet value and
+recomputing updates the generated box. Clear an expression field to enter a
+numeric value again.
